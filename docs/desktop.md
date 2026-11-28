@@ -134,7 +134,7 @@ Inventor and SolidWorks assembly references select the top-level roots, which co
 with their parts resolved inside the project; unused parts convert afterwards. A same-name STEP export beside
 a native file is kept as a fallback if the native conversion fails.
 
-The Inventor project folder setting appears only for inputs containing Inventor files.
+The **Inventor project** row under **Advanced** (the folder, **Automatic** and **Choose…**) appears only for inputs containing Inventor files.
 Available memory is labeled as memory and hidden when unknown. Automatic SolidCraft
 selection compares the versions found on PATH, beside Dutchman and in installed applications, choosing
 the newest; `SOLIDCRAFT_CLI` remains an explicit override.
@@ -537,6 +537,10 @@ automatically** (on by default) and **Check now**, which also shows skipped rele
 `DUTCHMAN_UPDATE_CHECK=0` disables all checks, including **Check now**. Builds from source
 never check; only release-workflow builds enable this feature.
 
+### Electronics module updates
+
+Settings groups update controls under **Updates** and the Donate and Discord toggles under **Header buttons**. In **Updates**, **Electronics module** shows the version in use and whether it is included or in your modules folder. Choose **Check for update**, then review “Version X.Y.Z is available.” above **Update electronics module** to install a newer compatible release. After installation, Settings confirms “Updated to vX.Y.Z.” Checks and downloads run in the background; failures appear in Settings.
+
 ## Installing it
 
 On macOS it comes as **Dutchman Convert.app** in a disk image: open it and drag it onto Applications in the window that appears (see
@@ -663,3 +667,6 @@ from the selected placements. The report's Info note counts the placement rules 
 Smart's fallbacks. Smart and **As last shown in the original program** first use decoder-bound saved-scene
 displayed poses when available, without the current-pose guards. Ambiguous and unbound
 scene rows do not select placements; older decoders can omit the arena.
+
+Settings shows **Electronics module** with the program path, or “not found” and the
+search order: beside Dutchman, the per-user modules folder, then PATH. This text is read-only.
