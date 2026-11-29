@@ -110,7 +110,7 @@ impl Format {
             Self::AlibrePart => (
                 "alibre_part",
                 "AD_PRT",
-                "Alibre Design part (.AD_PRT)",
+                "Alibre Design part (.AD_PRT, .AD_SMP)",
                 "Alibre Design",
             ),
             Self::Rhino => ("rhino", "3dm", "Rhino (.3dm)", "Rhino"),
@@ -186,7 +186,7 @@ impl Format {
             Self::CreoPart => &["prt", "prt.N"],
             Self::NxPart | Self::UnclassifiedPart => &["prt"],
             Self::CreoView => &["pvz"],
-            Self::AlibrePart => &["AD_PRT"],
+            Self::AlibrePart => &["AD_PRT", "AD_SMP"],
             Self::Rhino => &["3dm"],
             Self::Acis => &["sat", "sab", "smt", "smb"],
             Self::Step => &["step", "stp"],
