@@ -197,6 +197,28 @@ fn the_header_has_donate_and_discord_buttons_that_settings_can_hide() {
     assert!(h.query_by_label("Donate").is_some());
 }
 
+/// A module result can arrive between queuing an accessibility click and drawing Settings.
+#[cfg(feature = "test-support")]
+#[test]
+fn header_checkbox_clicks_survive_module_controls_changing() {
+    let mut h = harness();
+    h.state_mut().updater.preview_module(0);
+    h.run();
+    h.get_by_label("Show the Donate button").click_accesskit();
+    // Adds the update status and install button before the queued click is processed.
+    h.state_mut().updater.preview_module(1);
+    h.run();
+    assert!(!h.state().updater.show_donate);
+    assert!(h.query_by_label("Donate").is_none());
+    assert!(h.state().updater.show_discord);
+    h.get_by_label("Show the Discord button").click_accesskit();
+    // Removes the install button before processing this click.
+    h.state_mut().updater.preview_module(2);
+    h.run();
+    assert!(!h.state().updater.show_discord);
+    assert!(h.query_by_label("Discord").is_none());
+}
+
 /// The three-step layout at 1280x800 (and the smallest width), English and with a long German
 /// design name, day and night, for a mechanical design and a circuit board, plus Settings.
 /// Neutral paths under /tmp/demo, synthetic design names only.
@@ -1234,12 +1256,12 @@ fn screenshots() {
         );
         for (found, case, update, width) in [
             (Some("0.50.9"), "current", false, 1120.0),
-            (Some("0.51.0"), "newer", false, 1120.0),
-            (Some("0.51.0"), "newer-update", true, 1120.0),
+            (Some("0.52.0"), "newer", false, 1120.0),
+            (Some("0.52.0"), "newer-update", true, 1120.0),
             (Some("0.17.9"), "too-old", false, 1120.0),
             (Some("0.24.0"), "older-history", false, 1120.0),
             (None, "none-found", false, 1120.0),
-            (Some("0.51.0"), "narrow", true, 760.0),
+            (Some("0.52.0"), "narrow", true, 760.0),
         ] {
             let mut preview = Harness::builder()
                 .with_size(egui::vec2(width, 680.0))
@@ -1684,7 +1706,7 @@ fn solidcraft_status_panel_waits_for_a_click_and_shares_version_notices() {
         return;
     }
     for (found, expected) in [
-        (Some("0.51.0"), "is newer than this Dutchman knows"),
+        (Some("0.52.0"), "is newer than this Dutchman knows"),
         (Some("0.17.9"), "is too old to open Dutchman's designs"),
         (
             Some("0.24.0"),
@@ -7621,4 +7643,259 @@ fn module_update_screenshots() {
         }
     }
     std::fs::write(dir.join("index.md"), index).unwrap();
+}
+
+#[test]
+fn part_bodies_control() {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .build_eframe(|cc| test_app(cc));
+    let work = tempfile::tempdir().unwrap();
+    let board = work.path().join("synthetic.PcbDoc");
+    std::fs::copy(fixture("synthetic_cube.ipt"), &board).unwrap();
+    h.state_mut().add_inputs([board]);
+    h.run_steps(12);
+    h.get_by_label("Advanced").click_accesskit();
+    h.run_steps(8);
+    h.get_by_label("Part bodies").scroll_to_me();
+    h.run_steps(4);
+    assert!(
+        h.get_by_label("Real STEP models are always kept; missing bodies get standard packages.")
+            .rect()
+            .right()
+            < 680.0
+    );
+    h.get_by_label("Part bodies").click_accesskit();
+    h.run_steps(4);
+    h.get_by_label("From file").click();
+    h.run_steps(4);
+    assert_eq!(
+        egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label("Part bodies"))
+            .value()
+            .as_deref(),
+        Some("From file")
+    );
+}
+
+#[test]
+#[ignore = "renders GPU screenshot"]
+fn board_bodies_screenshot() {
+    let dir = PathBuf::from(std::env::var("DUTCHMAN_GUI_SCREENSHOTS").unwrap());
+    std::fs::create_dir_all(&dir).unwrap();
+    // Like module_update_screenshots, exercise German content: the UI has no translations.
+    for set in ["en", "de"] {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .build_eframe(|cc| test_app(cc));
+        let work = tempfile::tempdir().unwrap();
+        let folder = work.path().join(if set == "de" {
+            "Leiterplatten für das Mehrzweck-Fräsgerät, Fassung 2"
+        } else {
+            "Circuit boards"
+        });
+        std::fs::create_dir_all(&folder).unwrap();
+        let board = folder.join(if set == "de" {
+            "Steuerplatine für das Mehrzweck-Fräsgerät, Fassung 2.PcbDoc"
+        } else {
+            "synthetic.PcbDoc"
+        });
+        std::fs::copy(fixture("synthetic_cube.ipt"), &board).unwrap();
+        h.state_mut().add_inputs([board]);
+        h.run_steps(12);
+        h.get_by_label("Advanced").click_accesskit();
+        h.run_steps(8);
+        h.get_by_label("Part bodies").scroll_to_me();
+        h.run_steps(4);
+        h.render()
+            .unwrap()
+            .save(dir.join(format!("board-bodies-{set}.png")))
+            .unwrap();
+    }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn board_mask_controls_by_label() {
+    let mut h = harness();
+    h.state_mut().offer_board_mask_for_test(true);
+    let work = tempfile::tempdir().unwrap();
+    let board = work.path().join("synthetic.PcbDoc");
+    std::fs::copy(fixture("synthetic_cube.ipt"), &board).unwrap();
+    h.state_mut().add_inputs([board]);
+    h.run_steps(12);
+    h.get_by_label("Advanced").click_accesskit();
+    h.run_steps(8);
+    h.get_by_label("Solder mask").scroll_to_me();
+    h.run_steps(4);
+    h.get_by_label("Solder mask").click_accesskit();
+    h.run_steps(3);
+    h.get_by_label("Flat sheet").click();
+    h.run_steps(3);
+    assert_eq!(
+        egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label("Solder mask"))
+            .value()
+            .as_deref(),
+        Some("Flat sheet")
+    );
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+#[ignore = "renders GPU screenshots"]
+fn board_mask_variants_screenshots() {
+    if std::env::var_os("DUTCHMAN_BOARD_SHOTS_CHILD").is_none() {
+        // Isolate settings and paths just as the other screenshot child processes do.
+        let demo = PathBuf::from("/tmp/demo/board-mask");
+        std::fs::create_dir_all(&demo).unwrap();
+        let cli = demo.join("solidcraft-cli");
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_file(&cli);
+            std::os::unix::fs::symlink(
+                std::env::var_os("SOLIDCRAFT_CLI")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        PathBuf::from(std::env::var_os("HOME").unwrap())
+                            .join(".local/bin/solidcraft-cli")
+                    }),
+                &cli,
+            )
+            .unwrap();
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "board_mask_variants_screenshots"])
+            .env("DUTCHMAN_BOARD_SHOTS_CHILD", "1")
+            .env("HOME", &demo)
+            .env("LOCALAPPDATA", &demo)
+            .env("XDG_CONFIG_HOME", demo.join("config"))
+            .env("XDG_CACHE_HOME", demo.join("cache"))
+            .env("XDG_DATA_HOME", demo.join("data"))
+            .env("XDG_STATE_HOME", demo.join("state"))
+            .env("SOLIDCRAFT_CLI", &cli)
+            .current_dir(&demo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let dir = PathBuf::from(std::env::var("DUTCHMAN_GUI_SCREENSHOTS").unwrap());
+    std::fs::create_dir_all(&dir).unwrap();
+    for set in ["en", "de"] {
+        for (theme, mode) in [
+            (ThemePreference::Light, "day"),
+            (ThemePreference::Dark, "night"),
+        ] {
+            let mut h = Harness::builder()
+                .with_size(egui::vec2(1280.0, 800.0))
+                .build_eframe(|cc| test_app(cc));
+            h.ctx.set_theme(theme);
+            h.state_mut().offer_board_mask_for_test(true);
+            let work = PathBuf::from("/tmp/demo/board-mask/Designs");
+            std::fs::create_dir_all(&work).unwrap();
+            let board = work.join(if set == "de" {
+                "Steuerplatine.PcbDoc"
+            } else {
+                "Control board.PcbDoc"
+            });
+            std::fs::copy(fixture("synthetic_cube.ipt"), &board).unwrap();
+            h.state_mut().add_inputs([board.clone()]);
+            h.run_steps(12);
+            h.get_by_label("Advanced").click_accesskit();
+            h.run_steps(8);
+            h.get_by_label("Solder mask").scroll_to_me();
+            h.run_steps(4);
+            h.render()
+                .unwrap()
+                .save(dir.join(format!("mask-{set}-{mode}.png")))
+                .unwrap();
+            h.state_mut().preview_result_for_test(dutchman_gui::app::Row {
+                input: board.clone(), output: Some(work.join(board.file_stem().unwrap()).with_extension("solidcraft")), status: Status::Converted, progress: None, job: None, size: None,
+                report: Some(serde_json::json!({"ok":true,"input":{"format":"module_board"},"board_summary":"Board, copper, solder mask, silkscreen and 84 parts.","board_variants":if set=="de" {vec!["Standard","Ohne Anzeige"]} else {vec!["Standard","Without display"]}})),
+            });
+            h.run_steps(12);
+            h.get_by_label("Convert a variant…").scroll_to_me();
+            h.run_steps(4);
+            h.render()
+                .unwrap()
+                .save(dir.join(format!("variants-{set}-{mode}.png")))
+                .unwrap();
+        }
+    }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn board_mask_is_hidden_without_capability() {
+    let mut h = harness();
+    h.state_mut().offer_board_mask_for_test(false);
+    h.get_by_label("Advanced").click_accesskit();
+    h.run_steps(8);
+    assert!(h.query_by_label("Solder mask").is_none());
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn board_mask_and_variant_controls_by_label() {
+    let mut h = harness();
+    h.state_mut().offer_board_mask_for_test(false);
+    h.state_mut()
+        .preview_result_for_test(dutchman_gui::app::Row {
+            input: PathBuf::from("/tmp/synthetic.PcbDoc"),
+            output: None,
+            status: Status::Converted,
+            progress: None,
+            report: Some(
+                serde_json::json!({"ok":true,"board_variants":["Assembly A","Assembly B"]}),
+            ),
+            job: None,
+            size: None,
+        });
+    h.run_steps(12);
+    h.get_by_label("Convert a variant…").scroll_to_me();
+    h.run_steps(4);
+    assert!(h
+        .query_by_label("This board has variants: Assembly A, Assembly B.")
+        .is_some());
+    h.get_by_label("Convert a variant…").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Assembly A").is_some());
+    assert!(h.query_by_label("Assembly B").is_some());
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn board_result_by_label() {
+    for (format, word, summary, step) in [
+        (
+            "module_board",
+            "Converted",
+            "Board, copper and 2 parts.",
+            false,
+        ),
+        (
+            "inventor",
+            "Converted, no history",
+            "Geometry without history.",
+            true,
+        ),
+    ] {
+        let mut h = harness();
+        h.state_mut().preview_result_for_test(dutchman_gui::app::Row {
+            input: PathBuf::from("/tmp/demo/design.PcbDoc"),
+            output: Some(PathBuf::from("/tmp/demo/design.solidcraft")),
+            status: Status::Converted, progress: None, job: None, size: None,
+            report: Some(serde_json::json!({"ok":true,"mode":"import","input":{"format":format},"board_summary":"Board, copper and 2 parts."})),
+        });
+        h.run_steps(12);
+        h.get_by_label(word);
+        h.get_by_label(summary);
+        assert_eq!(h.query_by_label("Add matching STEP").is_some(), step);
+        if !step {
+            assert!(h
+                .query_by_label_contains("Geometry without history")
+                .is_none());
+        }
+        h.get_by_label("Open in SolidCraft");
+        h.get_by_label("Show in folder");
+    }
 }

@@ -219,7 +219,7 @@ A design stores its geometry compressed, so a large assembly stays small: SolidC
 [Install](install.md) has every option, checksums, and the one-time
 [first-run approval](install.md#opening-the-app-the-first-time) on macOS. Install
 [SolidCraft](install.md#solidcraft-optional-recommended) too: Dutchman uses it to check each
-converted history. The supported SolidCraft window is currently 0.40–0.50.
+converted history. The supported SolidCraft window is currently 0.42–0.51.
 
 ## Your first conversion
 
@@ -523,7 +523,9 @@ edges differently across SolidCraft releases while preserving the faces and shap
 Face counts merge adjacent pieces of one surface and periodic seams. Bodies with
 free-form or mesh surfaces skip merged totals, since equivalent pieces can have different
 surface records. Available analytic surface-kind counts (`analytic_faces`) must still
-match for planes, cylinders, cones and spheres; mesh bodies skip that check too. A mismatch
+match for planes, cylinders, cones and spheres. For sources with free-form faces,
+explicit analytic counts are minimums, allowing source B-splines to replay as analytic
+surfaces. Mesh bodies skip that check too. A mismatch
 retains the imported final shape, even when volume and area pass. Raw kernel counts remain
 informational.
 
@@ -535,7 +537,9 @@ Which SolidCraft a design is written for, and how Dutchman finds the installed o
 - [The desktop app](desktop.md): presets, estimates, the SolidCraft version, and updates.
 - [The command line](command-line.md): options, `inspect`, `contents`, whole folders, watching a folder.
 - [Choosing what to keep](presets.md): Fast, Standard, Full, and the memory and time estimate.
-- [Formats](formats.md): what converts from each program.
+- [Formats](formats.md): what converts from each program. The included electronics module reads
+  Altium `.PcbDoc` / `.PrjPcb` and KiCad 9 and 10 `.kicad_pcb` boards (file version
+  20241229 or later). Open older KiCad boards in KiCad 9 or 10 and save first.
 - [Feature history](history.md): what maps onto SolidCraft, and what stops a history.
 - [Troubleshooting](troubleshooting.md): common problems and diagnostic logs.
 
@@ -1156,7 +1160,8 @@ Library planning outcomes used by preflight keep empty output ids with
 
 A design is stood up (+90° about +X, so +Y becomes SolidCraft's +Z) by default when
 its source states that it is Y-up, as a Fusion export's manifest does; Z-up designs and
-designs of unknown up axis keep their axes. Use `--stand-up` with `convert` or
+designs of unknown up axis keep their axes, except SolidWorks parts and assemblies,
+which use the Y-up format convention. Use `--stand-up` with `convert` or
 `convert-all` to always rotate; `--keep-axes` (or `--no-stand-up`) never rotates. For MCP `convert` and
 `convert_all`, use `stand_up: true` or `no_stand_up: true`; the two options
 cannot be combined. This changes the saved design's orientation, while history
@@ -1253,3 +1258,22 @@ sketch when its non-construction curves are decoded; no loop or contour is guess
 
 Open a pull request when you're ready; for a bigger change, a short comment on the issue first
 helps avoid duplicate work (it isn't a reservation).
+
+Circuit boards offer **Part bodies** under **Advanced › Circuit boards**: **Standard (realistic part bodies)** (default) replaces plain boxes with realistic packages; **From file** keeps the bodies as drawn. Both keep real STEP models and fill missing bodies with standard packages. The CLI equivalent is `--board-bodies standard|file`.
+
+Circuit board mask and variants: `--board-mask conformal|flat` (MCP `board_mask`) selects a solder mask that follows copper (default), or a flat sheet. Advanced › Circuit boards offers Solder mask when the module advertises it. Older modules use their default if the option is rejected.
+
+After conversion, available variants appear on the result card. Choose Convert a variant… to convert one, or pass `--board-variant NAME` (MCP `board_variant`). The module must advertise variant support or list the selected name in its manifest. Reports add optional `board_mask` and `board_variant` strings naming the modes used, and `board_variants`, an array of available names.
+
+Circuit board results say **Converted** in green and describe the layers and part count listed by the electronics module. They do not offer **Add matching STEP** or a feature-history warning.
+### SolidWorks orientation behavior change
+
+SolidWorks parts and assemblies with no recorded up axis now use the format's Y-up
+convention: SolidCraft output rotates +90 degrees about +X, taking +Y to +Z.
+A recorded source axis takes precedence when available from cadmpeg. Use
+`--keep-axes` (alias `--no-stand-up`), or MCP `no_stand_up: true`, to preserve
+source coordinates; `--stand-up` / MCP `stand_up: true` forces rotation.
+The report uses `up_axis.found: "y"` and `up_axis.origin: "format_convention"`
+for this fallback. This adds an origin value within the existing JSON schema;
+`mode` and `applied` retain their existing meanings. Inventor defaults are unchanged:
+the available fixtures do not establish an up direction.

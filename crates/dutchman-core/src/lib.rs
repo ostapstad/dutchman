@@ -45,7 +45,7 @@ mod source_version;
 mod test_products;
 pub mod time;
 mod up_axis;
-pub use module::CopperLayers;
+pub use module::{BoardBodies, BoardMask, CopperLayers};
 pub use part_positions::{PartPositionCounts, PartPositions, PlacementAssumption};
 pub use refusal::{
     classify as classify_refusal, clean as clean_refusal, Refusal,
@@ -92,6 +92,9 @@ pub struct Model {
     /// closed solid per area, and its plating one per plated hole: each is one thing to the
     /// person, so SolidCraft holds each as one body of several pieces, not a body per piece.
     pub merge_bodies: bool,
+    /// Resolved configuration geometry retained before selecting the saved state.
+    pub configuration_geometry:
+        std::collections::BTreeMap<String, std::sync::Arc<cadmpeg_ir::CadIr>>,
 }
 
 impl Model {
@@ -266,7 +269,16 @@ pub fn assembly_references(
             return Ok(Vec::new());
         }
         let decode = |format: Format, path: &Path, report: &mut Report| {
-            decode_file(format, path, report, None, search.copper)
+            decode_file(
+                format,
+                path,
+                report,
+                None,
+                search.copper,
+                search.board_bodies,
+                search.board_mask,
+                search.board_variant.as_deref(),
+            )
         };
         let Ok(model) = decode(Format::FusionArchive, input, &mut Report::default()) else {
             return Ok(Vec::new());
@@ -291,7 +303,16 @@ pub fn assembly_references(
     if !format.is_assembly() || !format.can_convert() {
         return Ok(Vec::new());
     }
-    let model = decode_file(format, input, &mut Report::default(), None, search.copper)?;
+    let model = decode_file(
+        format,
+        input,
+        &mut Report::default(),
+        None,
+        search.copper,
+        search.board_bodies,
+        search.board_mask,
+        search.board_variant.as_deref(),
+    )?;
     let value = assembly::products::occurrences(&model.ir.model).map_err(Error::Assembly)?;
     let finder = locate::Finder::new(search);
     let folder = assembly::input_folder(input);
@@ -417,7 +438,16 @@ pub fn read_with_progress(
     let finder = locate::Finder::new(search);
     let decode_design =
         |format: Format, path: &Path, report: &mut Report| -> Result<Model, Error> {
-            let model = decode_file(format, path, report, progress, search.copper)?;
+            let model = decode_file(
+                format,
+                path,
+                report,
+                progress,
+                search.copper,
+                search.board_bodies,
+                search.board_mask,
+                search.board_variant.as_deref(),
+            )?;
             source_version::record(report, path, input, &model.ir.native);
             // The codec owns Fusion archive members; do not count the whole archive as one.
             if format != Format::FusionMultiDocument {
@@ -479,6 +509,11 @@ pub fn read_with_progress(
     report.note_part_positions(search.part_positions);
     if matches!(format, Format::FusionArchive | Format::FusionMultiDocument) {
         record_up_axis(&model, input, search, report);
+    } else if matches!(format, Format::SolidWorksPart | Format::SolidWorksAssembly) {
+        report.record_up_axis(
+            up_axis::for_format(format, up_axis::from_file(&model)),
+            None,
+        );
     }
     Ok(model)
 }
@@ -694,16 +729,26 @@ pub fn read_bytes(
     let mut model = decode_bytes(format, name, bytes, report, None)?;
     local_components(&mut model, 1, PartPositions::Smart, report);
     report.note_part_positions(PartPositions::Smart);
+    if matches!(format, Format::SolidWorksPart | Format::SolidWorksAssembly) {
+        report.record_up_axis(
+            up_axis::for_format(format, up_axis::from_file(&model)),
+            None,
+        );
+    }
     Ok(model)
 }
 
 /// Decodes one file, without reading the parts an assembly places.
+#[allow(clippy::too_many_arguments)]
 fn decode_file(
     format: Format,
     input: &Path,
     report: &mut Report,
     progress: Option<&Progress<'_>>,
     copper: module::CopperLayers,
+    bodies: module::BoardBodies,
+    mask: module::BoardMask,
+    variant: Option<&str>,
 ) -> Result<Model, Error> {
     if !format.can_convert() {
         return Err(Error::NotSupportedYet { format });
@@ -717,7 +762,21 @@ fn decode_file(
         if let Some(progress) = progress {
             progress.stage(Stage::Decode);
         }
-        let model = module::read(input, copper, report)?;
+        let program = module::select(
+            dutchman_launcher::module_candidates(module::ELECTRONICS),
+            report,
+        )
+        .ok_or(Error::NotSupportedYet { format })?;
+        let model = module::read_board_with(
+            &program,
+            input,
+            copper,
+            bodies,
+            mask,
+            variant,
+            &Default::default(),
+            report,
+        )?;
         return source::finish_decoded(format, model, false, report);
     }
     let input_name = input.file_name().map(|name| name.to_string_lossy());
@@ -1341,6 +1400,9 @@ mod missing_links_tests {
                 &mut Report::default(),
                 None,
                 module::CopperLayers::Outer,
+                module::BoardBodies::Standard,
+                module::BoardMask::default(),
+                None,
             )
             .unwrap();
             // Save the assembly under the name its own root component carries (a placed

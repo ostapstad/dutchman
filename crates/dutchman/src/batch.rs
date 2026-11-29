@@ -759,6 +759,9 @@ fn plan_with_limit(
                     project: root.is_dir().then(|| root.to_path_buf()),
                     also: Vec::new(),
                     copper: Default::default(),
+                    board_bodies: Default::default(),
+                    board_mask: Default::default(),
+                    board_variant: None,
                 },
             });
         }

@@ -556,6 +556,7 @@ pub fn read_package(dir: &Path, manifest: &[u8], report: &mut Report) -> Result<
         source_file: None,
         assembly: Some(assembly),
         source_step: None,
+        configuration_geometry: Default::default(),
         merge_bodies: false,
     })
 }
@@ -678,6 +679,7 @@ fn put_in_folders(assembly: &mut Assembly, groups: &BTreeMap<usize, String>, rep
             source_file: None,
             assembly: Some(inner),
             source_step: None,
+            configuration_geometry: Default::default(),
             merge_bodies: false,
         });
         assembly.definitions.push(None);
@@ -2152,6 +2154,9 @@ fn solid_step(
         transparency,
     )
 }
+
+#[cfg(all(test, unix))]
+pub(crate) use tests::box_step;
 
 #[cfg(test)]
 #[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]

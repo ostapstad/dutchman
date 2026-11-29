@@ -58,6 +58,7 @@ pub(super) fn map(
                 .ok_or("the referenced geometry is missing")?
                 .into(),
         ),
+        configuration_geometry: Default::default(),
         merge_bodies: false,
         name: reference
             .get("name")
